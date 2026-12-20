@@ -1,0 +1,45 @@
+# Python artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Credentials
+.env
+.env.*
+!.env.example
+*api_key*
+*secret*
+*credential*
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Local data and generated files
+backups/
+logs/
+memory/
+reports/
+ai/agent/plans/
+ai/agent/executions/
+restore_test/
+backup_test/
+*.log
+*.tar.gz
+
+# Temporary source backups
+*_pre_*.py
+*.bak
+*.pre_memory_backup
+*.pre_memory_integration
+
+# Separate project repository
+projects/Pixelforge-AI/
+
+# System files
+.DS_Store
+Thumbs.db
