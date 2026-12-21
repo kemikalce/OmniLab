@@ -148,6 +148,185 @@ def propose(args):
         db.close()
 
 
+
+def list_feedback(args):
+    db = connect()
+    try:
+        rows = db.execute("""
+            SELECT id, evaluation_id, status, reviewer,
+                   review_note, created_at, updated_at
+            FROM research_feedback
+            ORDER BY created_at DESC
+        """).fetchall()
+
+        print(json.dumps([dict(row) for row in rows], indent=2))
+    finally:
+        db.close()
+
+
+def review_feedback(args, decision):
+    db = connect()
+    try:
+        db.execute("BEGIN IMMEDIATE")
+
+        row = db.execute("""
+            SELECT id, status
+            FROM research_feedback
+            WHERE id = ?
+        """, (args.feedback,)).fetchone()
+
+        if not row:
+            raise ValueError("Feedback record not found.")
+
+        if row["status"] != "pending":
+            raise ValueError(
+                f"Only pending feedback can be reviewed. "
+                f"Current status: {row['status']}"
+            )
+
+        timestamp = now()
+
+        cursor = db.execute("""
+            UPDATE research_feedback
+            SET status = ?,
+                reviewer = ?,
+                review_note = ?,
+                reviewed_at = ?,
+                updated_at = ?
+            WHERE id = ? AND status = 'pending'
+        """, (
+            decision,
+            args.reviewer.strip(),
+            args.note,
+            timestamp,
+            timestamp,
+            args.feedback
+        ))
+
+        if cursor.rowcount != 1:
+            raise RuntimeError("Feedback review was not recorded.")
+
+        db.commit()
+
+        print(json.dumps({
+            "success": True,
+            "feedback_id": args.feedback,
+            "status": decision,
+            "reviewer": args.reviewer.strip(),
+            "reviewed_at": timestamp
+        }, indent=2))
+
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+
+def apply_feedback(args):
+    db = connect()
+
+    try:
+        db.execute("BEGIN IMMEDIATE")
+
+        feedback = db.execute("""
+            SELECT id, evaluation_id, status,
+                   proposed_updates, reviewer
+            FROM research_feedback
+            WHERE id = ?
+        """, (args.feedback,)).fetchone()
+
+        if not feedback:
+            raise ValueError("Feedback record not found.")
+
+        if feedback["status"] != "approved":
+            raise ValueError(
+                "Only approved feedback can be applied. "
+                f"Current status: {feedback['status']}"
+            )
+
+        proposal = json.loads(feedback["proposed_updates"])
+        results = []
+
+        for claim in proposal.get("relevant_claims", []):
+            claim_id = claim["claim_id"]
+
+            latest = db.execute("""
+                SELECT version
+                FROM revisions
+                WHERE entity_id = ?
+                ORDER BY version DESC
+                LIMIT 1
+            """, (claim_id,)).fetchone()
+
+            if not latest:
+                raise ValueError(
+                    f"Claim {claim_id} has no revision."
+                )
+
+            if latest["version"] != claim["version"]:
+                raise ValueError(
+                    f"Claim {claim_id} changed after proposal creation. "
+                    "Feedback application cancelled."
+                )
+
+            evidence = db.execute("""
+                SELECT id, evidence_type
+                FROM knowledge_evidence
+                WHERE claim_id = ? AND evaluation_id = ?
+            """, (claim_id, feedback["evaluation_id"])).fetchone()
+
+            if not evidence:
+                raise ValueError(
+                    f"Expected evidence link is missing for claim "
+                    f"{claim_id}. Application cancelled."
+                )
+
+            results.append({
+                "claim_id": claim_id,
+                "claim_version": latest["version"],
+                "evidence_id": evidence["id"],
+                "evidence_type": evidence["evidence_type"],
+                "knowledge_revision_created": False,
+                "result": "existing_evidence_confirmed"
+            })
+
+        timestamp = now()
+
+        cursor = db.execute("""
+            UPDATE research_feedback
+            SET status = 'applied',
+                updated_at = ?
+            WHERE id = ? AND status = 'approved'
+        """, (timestamp, args.feedback))
+
+        if cursor.rowcount != 1:
+            raise RuntimeError(
+                "Feedback application was not recorded."
+            )
+
+        db.commit()
+
+        print(json.dumps({
+            "success": True,
+            "feedback_id": args.feedback,
+            "status": "applied",
+            "knowledge_changes": results,
+            "new_claim_revisions": 0,
+            "message": (
+                "Existing evidence was confirmed. No new claim "
+                "revision or duplicate evidence was created."
+            )
+        }, indent=2))
+
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
 def main():
     parser = argparse.ArgumentParser(
         description="OmniLab Research Feedback Controller"
@@ -161,11 +340,30 @@ def main():
     p = sub.add_parser("propose")
     p.add_argument("--evaluation", required=True)
 
+    sub.add_parser("list")
+
+    p = sub.add_parser("apply")
+    p.add_argument("--feedback", required=True)
+
+    for decision in ("approve", "reject"):
+        p = sub.add_parser(decision)
+        p.add_argument("--feedback", required=True)
+        p.add_argument("--reviewer", required=True)
+        p.add_argument("--note", default="")
+
     args = parser.parse_args()
 
     try:
         if args.command == "propose":
             propose(args)
+        elif args.command == "list":
+            list_feedback(args)
+        elif args.command == "apply":
+            apply_feedback(args)
+        elif args.command == "approve":
+            review_feedback(args, "approved")
+        elif args.command == "reject":
+            review_feedback(args, "rejected")
     except (ValueError, sqlite3.Error, RuntimeError) as error:
         parser.exit(1, f"ERROR: {error}\n")
 
