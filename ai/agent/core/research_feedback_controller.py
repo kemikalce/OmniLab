@@ -165,6 +165,9 @@ def list_feedback(args):
 
 
 def review_feedback(args, decision):
+    if not args.reviewer.strip():
+        raise ValueError("Reviewer name cannot be blank.")
+
     db = connect()
     try:
         db.execute("BEGIN IMMEDIATE")
@@ -248,6 +251,9 @@ def apply_feedback(args):
 
         proposal = json.loads(feedback["proposed_updates"])
         results = []
+
+        if not proposal.get("relevant_claims"):
+            raise ValueError("No linked claims, so there is nothing to apply.")
 
         for claim in proposal.get("relevant_claims", []):
             claim_id = claim["claim_id"]
