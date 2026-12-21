@@ -22,6 +22,13 @@ def decode_json(value, fallback=None):
         return fallback
 
 
+def clip(value, limit=500):
+    text = json.dumps(value, ensure_ascii=False)
+    if len(text) <= limit:
+        return value
+    return text[:limit] + "...[truncated]"
+
+
 def latest_revision(db, entity_id):
     row = db.execute("""
         SELECT version, content, classification, source, created_at
@@ -122,7 +129,7 @@ def get_knowledge_claims(db):
             if item[4]:
                 record["result"] = {
                     "result_id": item[4],
-                    "observations": decode_json(item[6]),
+                    "observations": clip(decode_json(item[6])),
                     "interpretation": item[7],
                     "limitations": decode_json(item[8]),
                     "classification": item[9]
@@ -132,8 +139,8 @@ def get_knowledge_claims(db):
                 record["evaluation"] = {
                     "evaluation_id": item[5],
                     "evaluation_type": item[10],
-                    "criteria": decode_json(item[11]),
-                    "findings": decode_json(item[12]),
+                    "criteria": clip(decode_json(item[11])),
+                    "findings": clip(decode_json(item[12])),
                     "verdict": item[13],
                     "limitations": decode_json(item[14])
                 }
