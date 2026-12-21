@@ -1,0 +1,11 @@
+import numpy as np
+
+print("OMNILAB - REPRODUCIBLE EXPERIMENT")
+
+np.random.seed(42)
+
+population = np.random.randint(10, 101, size=10)
+
+print("Generated population:", population)
+print("Average energy:", np.mean(population))
+print("Standard deviation:", np.std(population))
