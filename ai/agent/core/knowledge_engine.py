@@ -215,6 +215,13 @@ def latest_revision(db, claim_id):
 # CLI startup is defined at the end of this module.
 
 
+def require_experiment(db, experiment_id):
+    if experiment_id and not db.execute(
+        "SELECT 1 FROM experiments WHERE id = ?", (experiment_id,)
+    ).fetchone():
+        raise ValueError("Experiment does not exist.")
+
+
 def create_claim(args):
     name = validate_text(args.name, "Claim name", 300)
     statement = validate_text(
@@ -254,6 +261,7 @@ def create_claim(args):
         "limitations": args.limitations or [],
         "reviewer": reviewer,
         "human_approved": bool(args.human_approved),
+        "experiment_id": args.experiment,
     }
 
     serialized = json.dumps(
@@ -269,6 +277,8 @@ def create_claim(args):
     timestamp = now()
 
     with transaction() as db:
+        require_experiment(db, args.experiment)
+
         db.execute(
             """
             INSERT INTO entities (
@@ -359,6 +369,15 @@ def revise_claim(args):
 
         new_status = args.status or old_status
 
+        experiment_id = old_content.get("experiment_id")
+        if args.experiment:
+            if experiment_id and experiment_id != args.experiment:
+                raise ValueError(
+                    "Claim is already linked to another experiment."
+                )
+            require_experiment(db, args.experiment)
+            experiment_id = args.experiment
+
         if new_status not in CLAIM_STATUSES:
             raise ValueError("Invalid claim status.")
 
@@ -374,11 +393,12 @@ def revise_claim(args):
             """SELECT 1 FROM knowledge_evidence k
                JOIN experiment_evaluations v ON v.id = k.evaluation_id
                WHERE k.claim_id = ? AND k.evidence_type = 'supports'
-               AND v.verdict = 'PASS'""",
-            (claim_id,),
+               AND v.verdict = 'PASS' AND v.experiment_id = ?""",
+            (claim_id, experiment_id),
         ).fetchone():
             raise ValueError(
-                "Established needs supporting PASS evaluation evidence."
+                "Established needs supporting PASS evidence from the "
+                "experiment this claim is linked to."
             )
 
         if new_status != "established" and old_status == "established":
@@ -399,6 +419,7 @@ def revise_claim(args):
             ),
             "reviewer": reviewer,
             "human_approved": bool(args.human_approved),
+            "experiment_id": experiment_id,
         }
 
         serialized = json.dumps(
@@ -479,6 +500,7 @@ def add_claim_commands(subparsers):
     create.add_argument("--limitations", nargs="*", default=[])
     create.add_argument("--human-approved", action="store_true")
     create.add_argument("--reviewer")
+    create.add_argument("--experiment")
     create.set_defaults(func=create_claim)
 
     revise = subparsers.add_parser(
@@ -501,6 +523,7 @@ def add_claim_commands(subparsers):
     revise.add_argument("--limitations", nargs="*")
     revise.add_argument("--human-approved", action="store_true")
     revise.add_argument("--reviewer")
+    revise.add_argument("--experiment")
     revise.set_defaults(func=revise_claim)
 
     add_evidence_commands(subparsers)
