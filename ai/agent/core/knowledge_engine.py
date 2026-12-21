@@ -236,6 +236,12 @@ def create_claim(args):
                 "--human-approved and --reviewer."
             )
 
+    if status == "established":
+        raise ValueError(
+            "Create the claim as provisional, attach evidence, "
+            "then use revise-claim."
+        )
+
     reviewer = (
         validate_text(args.reviewer, "Reviewer", 200)
         if args.reviewer else None
@@ -364,7 +370,18 @@ def revise_claim(args):
                     "and a reviewer."
                 )
 
-        elif new_status != "established" and old_status == "established":
+        if new_status == "established" and not db.execute(
+            """SELECT 1 FROM knowledge_evidence k
+               JOIN experiment_evaluations v ON v.id = k.evaluation_id
+               WHERE k.claim_id = ? AND k.evidence_type = 'supports'
+               AND v.verdict = 'PASS'""",
+            (claim_id,),
+        ).fetchone():
+            raise ValueError(
+                "Established needs supporting PASS evaluation evidence."
+            )
+
+        if new_status != "established" and old_status == "established":
             if not args.human_approved or not reviewer:
                 raise ValueError(
                     "Changing an established claim requires "

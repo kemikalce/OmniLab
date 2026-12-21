@@ -315,7 +315,7 @@ sub = parser.add_subparsers(
 p = sub.add_parser("execute")
 p.add_argument("--run", required=True)
 p.add_argument("--script", required=True)
-p.add_argument("--script-args", nargs="*", default=[])
+p.add_argument("--script-args", nargs=argparse.REMAINDER, default=[])
 
 p = sub.add_parser("finalize")
 p.add_argument("--execution", required=True)

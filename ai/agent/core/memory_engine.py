@@ -213,7 +213,7 @@ def search(args):
             r.version, r.classification
             FROM entities e
             JOIN revisions r ON e.id = r.entity_id
-            WHERE e.name LIKE ? OR r.content LIKE ?
+            WHERE (e.name LIKE ? OR r.content LIKE ?)
             AND r.version = (
                 SELECT MAX(r2.version)
                 FROM revisions r2 WHERE r2.entity_id = e.id

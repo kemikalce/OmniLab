@@ -76,6 +76,7 @@ def analyze(experiment_id):
 
     primary_outputs = []
     negative_outputs = []
+    ran = {42: 0, 99: 0}
 
     for run in rows:
         item = {
@@ -160,6 +161,8 @@ def analyze(experiment_id):
                     findings[
                         "successful_captured_executions"
                     ] += 1
+                    if seed in ran:
+                        ran[seed] += 1
 
             else:
                 findings["manual_records"].append(
@@ -198,7 +201,8 @@ def analyze(experiment_id):
     elif (
         findings["primary_runs_match"]
         and findings["negative_control_differs"]
-        and findings["successful_captured_executions"] >= 3
+        and ran[42] >= 2
+        and ran[99] >= 1
     ):
         verdict = "PASS"
 
