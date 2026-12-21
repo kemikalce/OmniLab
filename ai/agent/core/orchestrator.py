@@ -140,6 +140,16 @@ MEMORY INTERPRETATION RULES:
 7. Identify useful gaps between current records and the requested objective.
 8. If memory is unavailable or empty, plan using the objective alone.
 9. Do not invent prior experiments, results, tools or capabilities.
+10. Treat knowledge_claims separately from ordinary project memory.
+11. A provisional claim is not an established scientific conclusion.
+12. An established claim must retain its recorded supporting evidence and approval status.
+13. A contradicted claim must be presented with its contradiction, not as settled knowledge.
+14. Distinguish supporting, challenging and contextualizing evidence.
+15. Preserve evaluation verdicts and limitations when interpreting experimental evidence.
+16. An INCONCLUSIVE evaluation must never be presented as proof of a hypothesis.
+17. Do not infer scientific validity merely from successful execution or valid output hashes.
+18. Use existing knowledge claims to avoid repeating completed work unnecessarily.
+19. Identify unresolved contradictions and evidence gaps relevant to the objective.
 
 Return ONLY valid JSON.
 
@@ -202,6 +212,21 @@ Rules:
         }
         for entry in memory.get("entries", [])
     ]
+
+    # Preserve traceability to research claims and their evidence.
+    for claim in memory.get("knowledge_claims", []):
+        plan["memory_references"].append({
+            "id": claim["id"],
+            "type": "knowledge_claim",
+            "name": claim["name"],
+            "revision": claim.get("revision"),
+            "classification": claim.get("classification"),
+            "status": claim.get("content", {}).get("status"),
+            "evidence_ids": [
+                evidence["evidence_id"]
+                for evidence in claim.get("evidence", [])
+            ]
+        })
 
     return plan
 
