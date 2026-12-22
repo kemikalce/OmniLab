@@ -8,7 +8,29 @@ new(){ E=$(python experiment_engine.py create --name t --hypothesis h | id "Expe
 start(){ python experiment_engine.py start --experiment $E --seed $1 | id "Run ID"; }
 run(){ python controlled_executor.py execute --run $(start $1) --script "$PWD/reproducibility_test.py" --script-args --seed $1 >/dev/null; }
 manual(){ python experiment_engine.py result --run $(start 42) --observations "$(python reproducibility_test.py)" >/dev/null; }
-check(){ if [ "$2" = "$3" ]; then echo "OK   $1"; else echo "FAIL $1: got $2"; fi; }
+PASS_COUNT=0
+FAIL_COUNT=0
+
+check(){
+    if [ "$2" = "$3" ]; then
+        echo "OK   $1"
+        PASS_COUNT=$((PASS_COUNT + 1))
+    else
+        echo "FAIL $1: expected $3, got $2"
+        FAIL_COUNT=$((FAIL_COUNT + 1))
+    fi
+}
+
+cleanup(){
+    status=$?
+    if [ "$status" -eq 0 ] && [ "$FAIL_COUNT" -eq 0 ]; then
+        rm -rf "$T"
+        echo "Temporary test environment cleaned up."
+    else
+        echo "Temporary test environment preserved: $T"
+    fi
+}
+trap cleanup EXIT
 verdict(){ python evaluation_engine.py $E | grep '"verdict"' | cut -d'"' -f4; }
 new; manual; manual; run 99; run 99; run 99; check "manual primary is not PASS" $(verdict) INCONCLUSIVE
 new; run 42; run 42; run 99; check "captured runs PASS" $(verdict) PASS
@@ -32,4 +54,11 @@ $claim attach-evidence --claim-id $C --evaluation-id $V --evidence-type supports
 check "unlinked claim refused" $(up) refused
 $claim revise-claim --claim-id $C --statement s --knowledge-type finding --experiment $A >/dev/null
 check "linked then accepted" $(up) ok
-rm -rf "$T"
+# Cleanup is handled by the EXIT trap.
+
+echo
+echo "TEST SUMMARY: $PASS_COUNT passed, $FAIL_COUNT failed"
+
+if [ "$FAIL_COUNT" -gt 0 ]; then
+    exit 1
+fi
