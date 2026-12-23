@@ -393,7 +393,8 @@ def revise_claim(args):
             """SELECT 1 FROM knowledge_evidence k
                JOIN experiment_evaluations v ON v.id = k.evaluation_id
                WHERE k.claim_id = ? AND k.evidence_type = 'supports'
-               AND v.verdict = 'PASS' AND v.experiment_id = ?""",
+               AND v.verdict = 'PASS' AND v.experiment_id = ?
+               AND v.evaluation_type != 'sqlite_index_performance'""",
             (claim_id, experiment_id),
         ).fetchone():
             raise ValueError(
